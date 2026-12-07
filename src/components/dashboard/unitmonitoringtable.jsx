@@ -1,5 +1,12 @@
 import { CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 
+function formatMetric(value, decimals = 2) {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "—";
+  return num.toFixed(decimals);
+}
+
 export default function UnitMonitoringTable({
   units,
   loading,
@@ -47,9 +54,10 @@ export default function UnitMonitoringTable({
           <table className="wz-table">
             <thead>
               <tr>
-                <th>User ID</th>
+                <th>Unit ID</th>
                 <th>Location</th>
                 <th>Status</th>
+                <th>AC Status</th>
                 <th>Voltage (V)</th>
                 <th>Current (A)</th>
                 <th>Power (W)</th>
@@ -62,9 +70,19 @@ export default function UnitMonitoringTable({
                 const isOffline = st === "offline";
                 const isOnline = st === "online";
 
-                const voltage = isOffline ? 0 : unit.voltage ?? "230.4";
-                const current = isOffline ? 0 : unit.current_amps ?? "1.52";
-                const power = isOffline ? 0 : unit.power_watts ?? "30.6";
+                const voltage = isOffline ? 0 : unit.voltage;
+                const current = isOffline ? 0 : unit.current_amps;
+                const power =
+                  isOffline
+                    ? 0
+                    : unit.power_watts ??
+                      (Number.isFinite(Number(voltage)) && Number.isFinite(Number(current))
+                        ? Number(voltage) * Number(current)
+                        : null);
+
+                const acLabel =
+                  unit.ac_status ||
+                  (isOnline ? "AC_PRESENT" : isOffline ? "AC_NOT_PRESENT" : "—");
 
                 return (
                   <tr key={unit.id} className={isOffline ? "wz-row-alert" : ""}>
@@ -87,12 +105,13 @@ export default function UnitMonitoringTable({
                         ) : (
                           <AlertTriangle size={16} />
                         )}
-                        {unit.status}
+                        {unit.status || "offline"}
                       </span>
                     </td>
-                    <td>{voltage}</td>
-                    <td>{current}</td>
-                    <td>{power}</td>
+                    <td>{acLabel}</td>
+                    <td>{formatMetric(voltage, 2)}</td>
+                    <td>{formatMetric(current, 3)}</td>
+                    <td>{formatMetric(power, 2)}</td>
                     <td>
                       <div className="wz-actions-cell">
                         <button

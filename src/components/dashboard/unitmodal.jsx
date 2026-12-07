@@ -1,27 +1,34 @@
 import { useEffect, useState } from "react";
 
-const EMPTY_UNIT = {
+const EMPTY_FORM = {
   unit_code: "",
-  name: "",
   location: "",
-  status: "online",
+  name: "",
 };
 
-export default function UnitModal({ isOpen, initialUnit, onClose, onSave, saving }) {
-  const [form, setForm] = useState(EMPTY_UNIT);
+export default function UnitModal({
+  isOpen,
+  initialUnit,
+  onClose,
+  onSave,
+  saving = false,
+}) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
+    if (!isOpen) return;
+    setFormError("");
     if (initialUnit) {
       setForm({
         unit_code: initialUnit.unit_code || "",
-        name: initialUnit.name || "",
         location: initialUnit.location || "",
-        status: initialUnit.status || "online",
+        name: initialUnit.name || "",
       });
     } else {
-      setForm(EMPTY_UNIT);
+      setForm(EMPTY_FORM);
     }
-  }, [initialUnit, isOpen]);
+  }, [isOpen, initialUnit]);
 
   if (!isOpen) return null;
 
@@ -30,80 +37,96 @@ export default function UnitModal({ isOpen, initialUnit, onClose, onSave, saving
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    onSave({
-      ...form,
-      name: form.name.trim() || form.unit_code.trim(),
+    const unitCode = form.unit_code.trim();
+    const location = form.location.trim();
+    const name = form.name.trim();
+
+    if (!unitCode || !location) {
+      setFormError("Unit / User ID and Location are required.");
+      return;
+    }
+
+    setFormError("");
+    await onSave({
+      unit_code: unitCode,
+      location,
+      name: name || unitCode,
+      // Keep default status on create; preserve existing status when editing
+      status: initialUnit?.status || "offline",
     });
   }
 
   return (
     <div className="wz-modal-backdrop" role="dialog" aria-modal="true">
       <div className="wz-modal-card">
-        <h3 style={{ marginTop: 0, color: "#005a4e" }}>
-          {initialUnit ? `Edit ${initialUnit.unit_code}` : "Add Monitoring Unit"}
-        </h3>
+        <h2 className="wz-modal-title">
+          {initialUnit ? "Edit Monitoring Unit" : "Add Monitoring Unit"}
+        </h2>
 
-        <form onSubmit={handleSubmit}>
-          <div className="wz-modal-field">
-            <label htmlFor="unit_code">Unit / User ID *</label>
+        {formError && (
+          <div className="wz-error-banner" role="alert">
+            <span>{formError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="wz-modal-form">
+          <label className="wz-field">
+            <span>Unit / User ID *</span>
             <input
-              id="unit_code"
+              type="text"
               name="unit_code"
               className="wz-input"
-              placeholder="e.g. WD-2000012"
+              placeholder="e.g. device001"
               value={form.unit_code}
               onChange={handleChange}
+              disabled={saving}
               required
             />
-          </div>
+          </label>
 
-          <div className="wz-modal-field">
-            <label htmlFor="location">Location *</label>
+          <label className="wz-field">
+            <span>Location *</span>
             <input
-              id="location"
+              type="text"
               name="location"
               className="wz-input"
-              placeholder="e.g. Area-A"
+              placeholder="e.g. Pampanga"
               value={form.location}
               onChange={handleChange}
+              disabled={saving}
               required
             />
-          </div>
+          </label>
 
-          <div className="wz-modal-field">
-            <label htmlFor="name">Unit Label</label>
+          <label className="wz-field">
+            <span>Unit Label</span>
             <input
-              id="name"
+              type="text"
               name="name"
               className="wz-input"
-              placeholder="e.g. Feeder Node 1"
+              placeholder="e.g. Wingzaway Unit 001"
               value={form.name}
               onChange={handleChange}
+              disabled={saving}
             />
-          </div>
+          </label>
 
-          <div className="wz-modal-field">
-            <label htmlFor="status">Status</label>
-            <select
-              id="status"
-              name="status"
-              className="wz-select"
-              value={form.status}
-              onChange={handleChange}
+          <div className="wz-modal-actions">
+            <button
+              type="button"
+              className="wz-btn wz-btn-ghost"
+              onClick={onClose}
+              disabled={saving}
             >
-              <option value="online">online</option>
-              <option value="offline">offline</option>
-              <option value="alert">alert</option>
-            </select>
-          </div>
-
-          <div className="wz-modal-footer">
-            <button type="button" className="wz-btn wz-btn-ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="wz-btn wz-btn-primary" disabled={saving}>
+            <button
+              type="submit"
+              className="wz-btn wz-btn-primary"
+              disabled={saving}
+            >
               {saving ? "Saving..." : "Save"}
             </button>
           </div>
