@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "../styles/dashboard.css";
+import "../styles/dashboard-mobile.css";
 import Sidebar from "../components/sidebar/sidebar";
 import TopBar from "../components/topbar/topbar";
 import KpiSummaryRow from "../components/dashboard/kpisummaryrow";
@@ -154,7 +155,6 @@ export default function DashboardPage({ user, onLogout }) {
     [units]
   );
 
-  // Only pass non-zero / recorded telemetry points so graphs stay empty while starting/idle
   const activeTelemetryForCharts = useMemo(
     () =>
       telemetry.filter(

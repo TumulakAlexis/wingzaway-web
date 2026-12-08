@@ -1,0 +1,266 @@
+/* Mobile & Tablet Dashboard Overrides */
+@media (max-width: 960px) {
+  .wz-layout {
+    flex-direction: column;
+    width: 100%;
+    overflow-x: hidden;
+  }
+
+  /* Compact sticky top bar on mobile/tablet */
+  .wz-sidebar {
+    width: 100%;
+    height: auto;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.45rem 0.7rem;
+    border-right: none;
+    border-bottom: 1px solid var(--border-card);
+  }
+
+  .wz-sidebar-top,
+  .wz-sidebar-nav,
+  .wz-sidebar-bottom {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .wz-avatar-btn,
+  .wz-nav-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.72rem;
+  }
+
+  .wz-brand-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 0.78rem;
+  }
+
+  .wz-main {
+    width: 100%;
+    max-width: 100%;
+    padding: 0.7rem 0.65rem 1.75rem;
+    gap: 0.65rem;
+  }
+
+  .wz-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .wz-topbar-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .wz-clock-pill {
+    font-size: 0.72rem;
+    padding: 0.25rem 0.6rem;
+    gap: 0.35rem;
+  }
+
+  .wz-clock-pill strong {
+    font-size: 0.8rem;
+  }
+
+  .wz-page-heading h1 {
+    font-size: 1.15rem;
+  }
+
+  .wz-page-heading p {
+    font-size: 0.72rem;
+  }
+
+  .wz-topbar-actions {
+    width: 100%;
+    gap: 0.45rem;
+  }
+
+  .wz-topbar-actions .wz-btn {
+    flex: 1;
+    text-align: center;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 4 cards in 1 horizontal line + System Health compact strip underneath */
+  .wz-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0.35rem;
+  }
+
+  .wz-kpi-card {
+    padding: 0.42rem 0.25rem;
+    border-radius: 10px;
+    min-width: 0;
+  }
+
+  .wz-kpi-label {
+    font-size: 0.64rem;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .wz-kpi-value {
+    margin-top: 0.12rem;
+    font-size: 1.1rem;
+    line-height: 1.1;
+  }
+
+  /* 5th card (System Health) sits as a slim horizontal bar below the 4 KPI cards */
+  .wz-kpi-card:nth-child(5) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.42rem 0.65rem;
+    border-radius: 10px;
+  }
+
+  .wz-kpi-card:nth-child(5) .wz-kpi-label {
+    font-size: 0.74rem;
+  }
+
+  .wz-kpi-card:nth-child(5) .wz-kpi-value,
+  .wz-kpi-value.is-health {
+    margin-top: 0;
+    font-size: 0.95rem;
+  }
+
+  /* Compact chart & report cards */
+  .wz-card {
+    padding: 0.7rem 0.65rem;
+    border-radius: 12px;
+  }
+
+  .wz-card-title {
+    font-size: 0.92rem;
+  }
+
+  .wz-card-subtitle {
+    margin: 0.1rem 0 0.45rem;
+    font-size: 0.7rem;
+  }
+
+  .wz-main-chart-box,
+  .wz-bar-chart-box {
+    height: 120px !important;
+  }
+
+  .wz-mini-chart-box {
+    height: 70px !important;
+  }
+
+  /* Table controls & mobile card rows */
+  .wz-table-controls {
+    width: 100%;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .wz-input,
+  .wz-select {
+    width: 100%;
+    min-height: 36px;
+    font-size: 0.78rem;
+  }
+
+  .wz-table-wrap {
+    overflow-x: visible;
+  }
+
+  .wz-table thead {
+    display: none;
+  }
+
+  .wz-table,
+  .wz-table tbody,
+  .wz-table tr,
+  .wz-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .wz-table tr {
+    border: 1px solid var(--border-card);
+    border-radius: 10px;
+    padding: 0.5rem 0.65rem;
+    margin-bottom: 0.5rem;
+    background: var(--bg-surface);
+  }
+
+  .wz-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: right;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid #f1f5f4;
+    font-size: 0.78rem;
+  }
+
+  .wz-table td:last-child {
+    border-bottom: none;
+    padding-top: 0.4rem;
+    justify-content: flex-end;
+  }
+
+  .wz-table td:nth-child(1)::before {
+    content: "Unit ID";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .wz-table td:nth-child(2)::before {
+    content: "Location";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .wz-table td:nth-child(3)::before {
+    content: "Status";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .wz-table td:nth-child(4)::before {
+    content: "Voltage (V)";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .wz-table td:nth-child(5)::before {
+    content: "Current (A)";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .wz-table td:nth-child(6)::before {
+    content: "Power (W)";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .wz-actions-cell {
+    gap: 0.4rem;
+  }
+
+  .wz-modal-card {
+    padding: 1rem;
+    border-radius: 12px;
+  }
+}

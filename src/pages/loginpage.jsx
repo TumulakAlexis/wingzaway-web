@@ -46,17 +46,15 @@ export default function LoginPage({ onLoginSuccess }) {
       </header>
 
       <main className="login-main">
-        {/* Left Illustration */}
         <section className="illustration-panel" aria-label="Brand illustration">
           <Lottie
             src="/lottie.json"
             loop
             autoplay
-            style={{ width: "100%", maxWidth: 520, height: 420 }}
+            className="illustration-lottie"
           />
         </section>
 
-        {/* Right Login Form */}
         <section className="form-panel">
           <h1 className="login-title">Welcome!</h1>
           <p className="login-subtitle">Sign in to your account</p>

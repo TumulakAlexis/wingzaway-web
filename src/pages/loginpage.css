@@ -1,25 +1,11 @@
 .login-page {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background-color: #ffffff;
-  padding: 28px 56px;
+  padding: 24px 48px;
+  overflow-x: hidden;
 }
-
-
-.illustration-lottie {
-  width: 100%;
-  max-width: 560px;
-  height: auto;
-  display: block;
-}
-
-@media (max-width: 960px) {
-  .illustration-lottie {
-    max-width: 360px;
-  }
-}
-
 
 /* Top Header */
 .login-header {
@@ -29,6 +15,7 @@
   width: 100%;
   max-width: 1320px;
   margin: 0 auto;
+  gap: 12px;
 }
 
 .brand-logo-wrap {
@@ -37,17 +24,18 @@
 }
 
 .brand-logo-img {
-  height: 44px;
+  height: 42px;
   width: auto;
-  max-width: 240px;
+  max-width: 220px;
   object-fit: contain;
 }
 
 .brand-tagline {
   color: #006257;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 500;
   letter-spacing: 0.02em;
+  margin: 0;
 }
 
 /* Main Split Layout */
@@ -56,41 +44,35 @@
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
   align-items: center;
-  gap: 48px;
+  gap: 44px;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 16px 0;
+  padding: 12px 0;
 }
 
-/* Left Illustration / dotLottie Area */
+/* Left Illustration / Lottie Area */
 .illustration-panel {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 480px;
+  min-width: 0;
 }
 
 .illustration-lottie {
   width: 100%;
-  max-width: 620px;
-  height: 520px;
+  max-width: 540px;
+  aspect-ratio: 4 / 3;
+  height: auto;
   display: block;
 }
 
-/* Force DotLottieReact's internal wrapper and canvas to fill the sized container */
 .illustration-lottie > div,
-.illustration-lottie canvas {
+.illustration-lottie canvas,
+.illustration-lottie svg {
   width: 100% !important;
   height: 100% !important;
-}
-
-.illustration-img {
-  width: 100%;
-  max-width: 580px;
-  height: auto;
-  object-fit: contain;
 }
 
 .placeholder-fallback {
@@ -100,23 +82,17 @@
   border: 2px dashed #00ae9b;
   background-color: #f2fbfa;
   color: #006257;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
   border-radius: 16px;
   text-align: center;
-  padding: 20px;
+  padding: 16px;
 }
 
 .placeholder-fallback--logo {
-  width: 210px;
-  height: 44px;
+  width: 200px;
+  height: 42px;
   border-radius: 8px;
-}
-
-.placeholder-fallback--hero {
-  width: 100%;
-  max-width: 560px;
-  height: 460px;
 }
 
 /* Right Form Area */
@@ -134,21 +110,21 @@
   font-size: 1.85rem;
   font-weight: 800;
   letter-spacing: 0.02em;
-  margin-bottom: 4px;
+  margin: 0 0 4px;
 }
 
 .login-subtitle {
   color: #00ae9b;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 400;
-  margin-bottom: 28px;
+  margin: 0 0 24px;
 }
 
 .login-form {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .input-pill {
@@ -172,7 +148,7 @@
 .input-icon {
   width: 18px;
   height: 18px;
-  color: #c5cecc;
+  color: #9fb0ad;
   flex-shrink: 0;
 }
 
@@ -201,6 +177,7 @@
   font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
+  padding: 4px 8px;
 }
 
 .forgot-link:hover {
@@ -210,12 +187,12 @@
 .button-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-top: 6px;
+  gap: 14px;
+  margin-top: 4px;
 }
 
 .btn-pill {
-  height: 42px;
+  height: 44px;
   border-radius: 999px;
   font-size: 0.92rem;
   font-weight: 600;
@@ -252,31 +229,66 @@
   color: #c62828;
   font-size: 0.85rem;
   text-align: center;
+  margin: 0;
 }
 
-/* Responsive Breakpoints */
+/* Tablet & Mobile Optimization */
 @media (max-width: 960px) {
   .login-page {
-    padding: 20px 24px;
+    padding: 18px 20px 28px;
   }
 
   .login-header {
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     text-align: center;
+  }
+
+  .brand-logo-img {
+    height: 36px;
+  }
+
+  .brand-tagline {
+    font-size: 0.84rem;
   }
 
   .login-main {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: 18px;
+    padding: 8px 0;
   }
 
-  .illustration-panel {
-    min-height: 280px;
+  /* Compact illustration on mobile so form & buttons fit comfortably above the fold */
+  .illustration-lottie {
+    max-width: 260px;
+    aspect-ratio: 4 / 3;
+  }
+
+  .form-panel {
+    max-width: 360px;
+  }
+
+  .login-title {
+    font-size: 1.6rem;
+  }
+
+  .login-subtitle {
+    font-size: 0.95rem;
+    margin-bottom: 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  .login-page {
+    padding: 14px 16px 24px;
   }
 
   .illustration-lottie {
-    max-width: 380px;
-    height: 300px;
+    max-width: 210px;
+  }
+
+  .button-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 }
