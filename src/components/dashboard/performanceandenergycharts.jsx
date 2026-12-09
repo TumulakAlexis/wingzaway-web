@@ -20,19 +20,61 @@ function toNum(val) {
   return Number.isFinite(n) ? n : null;
 }
 
-function getHourBucketKey(dateObj) {
+function getValidDate(row) {
+  if (row?.recorded_at) {
+    const d = new Date(row.recorded_at);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return new Date();
+}
+
+// Chooses 5, 10, 20, or 30 min buckets early on, then shifts to 60 min (1 hour) for daily view
+function pickBucketMinutes(dates) {
+  if (!Array.isArray(dates) || dates.length < 2) return 5;
+
+  const times = dates.map((d) => d.getTime());
+  const minMs = Math.min(...times);
+  const maxMs = Math.max(...times);
+  const spanMinutes = (maxMs - minMs) / 60000;
+
+  if (spanMinutes < 20) return 5;
+  if (spanMinutes < 45) return 10;
+  if (spanMinutes < 90) return 20;
+  if (spanMinutes < 180) return 30;
+  return 60;
+}
+
+function getBucketKey(dateObj, bucketMinutes) {
   const year = dateObj.getFullYear();
   const month = String(dateObj.getMonth() + 1).padStart(2, "0");
   const day = String(dateObj.getDate()).padStart(2, "0");
   const hour = String(dateObj.getHours()).padStart(2, "0");
-  return `${year}-${month}-${day} ${hour}:00`;
+
+  if (bucketMinutes === 60) {
+    return `${year}-${month}-${day} ${hour}:00`;
+  }
+
+  const bucketMin = Math.floor(dateObj.getMinutes() / bucketMinutes) * bucketMinutes;
+  const minStr = String(bucketMin).padStart(2, "0");
+  return `${year}-${month}-${day} ${hour}:${minStr}`;
 }
 
-function formatHourLabel(dateObj) {
-  return dateObj.toLocaleTimeString([], {
+function formatBucketLabel(dateObj, bucketMinutes) {
+  const d = new Date(dateObj);
+  if (bucketMinutes === 60) {
+    d.setMinutes(0, 0, 0);
+  } else {
+    const bucketMin = Math.floor(d.getMinutes() / bucketMinutes) * bucketMinutes;
+    d.setMinutes(bucketMin, 0, 0);
+  }
+  return d.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatResolutionText(bucketMinutes) {
+  return bucketMinutes === 60 ? "Hourly (1h)" : `${bucketMinutes}m intervals`;
 }
 
 export default function PerformanceAndEnergyCharts({
@@ -49,8 +91,8 @@ export default function PerformanceAndEnergyCharts({
       year: "numeric",
     });
 
-  // Group telemetry into hourly buckets for the daily report (keeps data even when device is off)
-  const hourlySeries = useMemo(() => {
+  // Group telemetry into adaptive buckets (5m -> 10m -> 20m -> 30m -> 1h) and retain data when off
+  const { bucketSeries, bucketMinutes } = useMemo(() => {
     const sourceRows =
       Array.isArray(telemetry) && telemetry.length > 0
         ? telemetry
@@ -62,14 +104,21 @@ export default function PerformanceAndEnergyCharts({
             recorded_at: u.last_recorded_at || u.updated_at,
           }));
 
+    if (sourceRows.length === 0) {
+      return { bucketSeries: [], bucketMinutes: 5 };
+    }
+
+    const parsedRows = sourceRows.map((row) => ({
+      row,
+      date: getValidDate(row),
+    }));
+
+    const selectedBucketMinutes = pickBucketMinutes(parsedRows.map((p) => p.date));
+    const bucketHours = selectedBucketMinutes / 60;
     const buckets = new Map();
 
-    for (let i = 0; i < sourceRows.length; i += 1) {
-      const row = sourceRows[i];
-      const parsedDate = row?.recorded_at ? new Date(row.recorded_at) : new Date();
-      const validDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
-
-      const bucketKey = getHourBucketKey(validDate);
+    for (const { row, date: validDate } of parsedRows) {
+      const bucketKey = getBucketKey(validDate, selectedBucketMinutes);
       const voltage = toNum(row.voltage);
       const current = toNum(row.current_amps);
       const explicitPower = toNum(row.power_watts);
@@ -83,7 +132,7 @@ export default function PerformanceAndEnergyCharts({
       if (!buckets.has(bucketKey)) {
         buckets.set(bucketKey, {
           sortKey: bucketKey,
-          hourLabel: formatHourLabel(validDate),
+          label: formatBucketLabel(validDate, selectedBucketMinutes),
           voltageSum: 0,
           voltageCount: 0,
           currentSum: 0,
@@ -113,7 +162,7 @@ export default function PerformanceAndEnergyCharts({
       }
     }
 
-    return Array.from(buckets.values())
+    const sorted = Array.from(buckets.values())
       .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
       .map((b) => {
         const avgVoltage =
@@ -122,23 +171,24 @@ export default function PerformanceAndEnergyCharts({
           b.currentCount > 0 ? Number((b.currentSum / b.currentCount).toFixed(3)) : 0;
         const avgPower =
           b.powerCount > 0 ? Number((b.powerSum / b.powerCount).toFixed(2)) : 0;
-        // Energy in kWh for that 1-hour bucket: (Avg Watts * 1 hr) / 1000
-        const hourlyKwh = Number((avgPower / 1000).toFixed(4));
+        const bucketKwh = Number(((avgPower * bucketHours) / 1000).toFixed(4));
 
         return {
-          hour: b.hourLabel,
+          slot: b.label,
           voltage: avgVoltage,
           current: avgCurrent,
           maxCurrent: Number(b.maxCurrent.toFixed(3)),
           power: avgPower,
           peakPower: Number(b.peakPower.toFixed(2)),
-          hourlyKwh,
+          bucketKwh,
         };
       });
+
+    return { bucketSeries: sorted, bucketMinutes: selectedBucketMinutes };
   }, [telemetry, units]);
 
   const dailySummary = useMemo(() => {
-    if (hourlySeries.length === 0) {
+    if (bucketSeries.length === 0) {
       return {
         peakPower: 0,
         avgVoltage: 0,
@@ -150,32 +200,33 @@ export default function PerformanceAndEnergyCharts({
     let peakPower = 0;
     let maxCurrent = 0;
     let voltageSum = 0;
-    let voltageHours = 0;
+    let voltageSlots = 0;
     let totalDailyKwh = 0;
 
-    for (const pt of hourlySeries) {
+    for (const pt of bucketSeries) {
       if (pt.peakPower > peakPower) peakPower = pt.peakPower;
       if (pt.maxCurrent > maxCurrent) maxCurrent = pt.maxCurrent;
       if (pt.voltage > 0) {
         voltageSum += pt.voltage;
-        voltageHours += 1;
+        voltageSlots += 1;
       }
-      totalDailyKwh += pt.hourlyKwh;
+      totalDailyKwh += pt.bucketKwh;
     }
 
     return {
       peakPower: Number(peakPower.toFixed(2)),
-      avgVoltage: voltageHours > 0 ? Number((voltageSum / voltageHours).toFixed(1)) : 0,
+      avgVoltage: voltageSlots > 0 ? Number((voltageSum / voltageSlots).toFixed(1)) : 0,
       maxCurrent: Number(maxCurrent.toFixed(3)),
       totalDailyKwh: Number(totalDailyKwh.toFixed(4)),
     };
-  }, [hourlySeries]);
+  }, [bucketSeries]);
 
-  const isEmpty = hourlySeries.length === 0;
+  const isEmpty = bucketSeries.length === 0;
+  const resolutionLabel = formatResolutionText(bucketMinutes);
 
   return (
-    <section className="wz-charts-grid" aria-label="Daily hourly performance and energy reports">
-      {/* Left Card: Hourly Daily Performance Report */}
+    <section className="wz-charts-grid" aria-label="Daily performance and energy reports">
+      {/* Left Card: Daily Performance Report */}
       <div className="wz-card">
         <div
           style={{
@@ -187,7 +238,7 @@ export default function PerformanceAndEnergyCharts({
           }}
         >
           <div>
-            <h2 className="wz-card-title">Daily Performance Report (Hourly)</h2>
+            <h2 className="wz-card-title">Daily Performance Report ({resolutionLabel})</h2>
             <p className="wz-card-subtitle">
               {todayLabel} • Peak: <strong>{dailySummary.peakPower} W</strong> • Avg Voltage:{" "}
               <strong>{dailySummary.avgVoltage} V</strong> • Max Current:{" "}
@@ -198,17 +249,17 @@ export default function PerformanceAndEnergyCharts({
 
         {isEmpty ? (
           <div className="wz-chart-empty">
-            No hourly telemetry recorded yet today. Readings remain visible even when units turn off.
+            No telemetry recorded yet today. Readings remain visible even when units turn off.
           </div>
         ) : (
           <div className="wz-perf-split">
             <div>
-              <div className="wz-mini-chart-label">Hourly Avg Power (W) & Voltage (V)</div>
+              <div className="wz-mini-chart-label">Avg Power (W) & Voltage (V)</div>
               <div className="wz-main-chart-box" style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={hourlySeries}>
+                  <LineChart data={bucketSeries}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="slot" tick={{ fontSize: 11 }} />
                     <YAxis yAxisId="left" tick={{ fontSize: 11 }} width={38} />
                     <YAxis
                       yAxisId="right"
@@ -243,12 +294,12 @@ export default function PerformanceAndEnergyCharts({
             </div>
 
             <div>
-              <div className="wz-mini-chart-label">Hourly Current Draw (A)</div>
+              <div className="wz-mini-chart-label">Current Draw (A)</div>
               <div className="wz-main-chart-box" style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={hourlySeries}>
+                  <AreaChart data={bucketSeries}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="slot" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} width={42} />
                     <Tooltip />
                     <Area
@@ -267,9 +318,9 @@ export default function PerformanceAndEnergyCharts({
         )}
       </div>
 
-      {/* Right Card: Hourly Daily Energy Consumption */}
+      {/* Right Card: Daily Energy Consumption */}
       <div className="wz-card">
-        <h2 className="wz-card-title">Daily Energy Consumption (Hourly)</h2>
+        <h2 className="wz-card-title">Daily Energy Consumption ({resolutionLabel})</h2>
         <p className="wz-card-subtitle">
           Accumulated Today: <strong>{dailySummary.totalDailyKwh} kWh</strong> (retained when
           turned off)
@@ -277,19 +328,19 @@ export default function PerformanceAndEnergyCharts({
 
         {isEmpty ? (
           <div className="wz-chart-empty">
-            No hourly energy consumption data recorded yet.
+            No energy consumption data recorded yet.
           </div>
         ) : (
           <div className="wz-bar-chart-box" style={{ height: 220 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={hourlySeries}>
+              <BarChart data={bucketSeries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
-                <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
+                <XAxis dataKey="slot" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} width={44} />
                 <Tooltip />
                 <Bar
-                  dataKey="hourlyKwh"
-                  name="Hourly Energy (kWh)"
+                  dataKey="bucketKwh"
+                  name="Energy (kWh)"
                   fill="#006257"
                   radius={[4, 4, 0, 0]}
                 />
