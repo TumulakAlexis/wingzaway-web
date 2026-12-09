@@ -1,10 +1,14 @@
 import { CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 
-function formatMetric(value, decimals = 2) {
-  if (value === null || value === undefined || value === "") return "—";
+function toFiniteOrNull(value) {
+  if (value === null || value === undefined || value === "") return null;
   const num = Number(value);
-  if (!Number.isFinite(num)) return "—";
-  return num.toFixed(decimals);
+  return Number.isFinite(num) ? num : null;
+}
+
+function formatMetric(value, decimals = 2) {
+  const num = toFiniteOrNull(value);
+  return num === null ? "—" : num.toFixed(decimals);
 }
 
 export default function UnitMonitoringTable({
@@ -57,7 +61,6 @@ export default function UnitMonitoringTable({
                 <th>Unit ID</th>
                 <th>Location</th>
                 <th>Status</th>
-                <th>AC Status</th>
                 <th>Voltage (V)</th>
                 <th>Current (A)</th>
                 <th>Power (W)</th>
@@ -70,19 +73,15 @@ export default function UnitMonitoringTable({
                 const isOffline = st === "offline";
                 const isOnline = st === "online";
 
-                const voltage = isOffline ? 0 : unit.voltage;
-                const current = isOffline ? 0 : unit.current_amps;
+                const voltage = toFiniteOrNull(unit.voltage);
+                const current = toFiniteOrNull(unit.current_amps);
+                const explicitPower = toFiniteOrNull(unit.power_watts);
                 const power =
-                  isOffline
-                    ? 0
-                    : unit.power_watts ??
-                      (Number.isFinite(Number(voltage)) && Number.isFinite(Number(current))
-                        ? Number(voltage) * Number(current)
-                        : null);
-
-                const acLabel =
-                  unit.ac_status ||
-                  (isOnline ? "AC_PRESENT" : isOffline ? "AC_NOT_PRESENT" : "—");
+                  explicitPower !== null
+                    ? explicitPower
+                    : voltage !== null && current !== null
+                    ? Number((voltage * current).toFixed(2))
+                    : null;
 
                 return (
                   <tr key={unit.id} className={isOffline ? "wz-row-alert" : ""}>
@@ -108,7 +107,6 @@ export default function UnitMonitoringTable({
                         {unit.status || "offline"}
                       </span>
                     </td>
-                    <td>{acLabel}</td>
                     <td>{formatMetric(voltage, 2)}</td>
                     <td>{formatMetric(current, 3)}</td>
                     <td>{formatMetric(power, 2)}</td>

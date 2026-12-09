@@ -1,21 +1,47 @@
-export default function KpiSummaryRow({ units }) {
-  const totalUnits = units.length;
-  const onlineCount = units.filter(
-    (u) => (u.status || "").toLowerCase() === "online"
-  ).length;
-  const offlineCount = units.filter(
-    (u) => (u.status || "").toLowerCase() === "offline"
-  ).length;
-  const alertsCount = units.filter(
-    (u) => (u.status || "").toLowerCase() === "alert"
-  ).length;
+function normalizeUnitStatus(unit) {
+  const explicit = String(unit?.status || "").trim().toLowerCase();
+  if (explicit === "online" || explicit === "offline" || explicit === "alert") {
+    return explicit;
+  }
+
+  const ac = String(unit?.ac_status || "").trim().toUpperCase();
+  if (ac === "AC_PRESENT") return "online";
+  if (ac === "AC_NOT_PRESENT" || ac === "AC_OFF") return "offline";
+
+  return explicit || "offline";
+}
+
+export default function KpiSummaryRow({ units = [], telemetry = [] }) {
+  const safeUnits = Array.isArray(units) ? units : [];
+  const totalUnits = safeUnits.length;
+
+  let onlineCount = 0;
+  let offlineCount = 0;
+  let alertsCount = 0;
+
+  for (const unit of safeUnits) {
+    const status = normalizeUnitStatus(unit);
+    if (status === "online") onlineCount += 1;
+    else if (status === "offline") offlineCount += 1;
+    else if (status === "alert") alertsCount += 1;
+  }
+
+  const hasZeroTelemetry =
+    Array.isArray(telemetry) &&
+    telemetry.length > 0 &&
+    telemetry.every(
+      (row) =>
+        Number(row?.voltage ?? 0) === 0 &&
+        Number(row?.current_amps ?? 0) === 0 &&
+        Number(row?.power_watts ?? 0) === 0
+    );
 
   let healthLabel = "Excellent";
   if (totalUnits === 0) {
     healthLabel = "Standby";
   } else if (alertsCount > 0 || offlineCount / totalUnits > 0.35) {
     healthLabel = "Attention";
-  } else if (offlineCount > 0) {
+  } else if (offlineCount > 0 || hasZeroTelemetry) {
     healthLabel = "Good";
   }
 
