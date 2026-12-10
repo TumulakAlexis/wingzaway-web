@@ -1,19 +1,122 @@
-import { useState } from "react";
-import { Video, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Maximize2, Minimize2, Radio, Video, WifiOff } from "lucide-react";
 import "../styles/dashboard.css";
+import "../styles/dashboard-mobile.css";
+import "../styles/cctv.css";
 import Sidebar from "../components/sidebar/sidebar";
 
+const FUNNEL_ORIGIN =
+  import.meta.env.VITE_CCTV_FUNNEL_URL ||
+  "https://mariquitserver.taild06cec.ts.net";
+
 const INITIAL_CAMERAS = [
-  { id: "CAM-01", name: "Area-A Main Gate", location: "Area-A", online: true },
-  { id: "CAM-02", name: "Area-B Feeder Panel", location: "Area-B", online: true },
-  { id: "CAM-03", name: "Area-C Perimeter", location: "Area-C", online: false },
-  { id: "CAM-04", name: "Control Enclosure", location: "Substation", online: true },
+  {
+    id: "CAM-01",
+    name: "Area-A Main Gate",
+    location: "Area-A",
+    streamUrl: `${FUNNEL_ORIGIN}/stream.html?src=vigi_cam1&mode=mse,mp4,mjpeg`,
+    snapshotUrl: `${FUNNEL_ORIGIN}/api/frame.jpeg?src=vigi_cam1`,
+  },
+  {
+    id: "CAM-02",
+    name: "Area-B Feeder Panel",
+    location: "Area-B",
+    streamUrl: null,
+    snapshotUrl: null,
+  },
+  {
+    id: "CAM-03",
+    name: "Area-C Perimeter",
+    location: "Area-C",
+    streamUrl: null,
+    snapshotUrl: null,
+  },
+  {
+    id: "CAM-04",
+    name: "Control Enclosure",
+    location: "Substation",
+    streamUrl: null,
+    snapshotUrl: null,
+  },
 ];
 
+function probeCameraReachable(snapshotUrl, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    if (!snapshotUrl) {
+      resolve(false);
+      return;
+    }
+
+    let settled = false;
+    const img = new Image();
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        img.src = "";
+        resolve(false);
+      }
+    }, timeoutMs);
+
+    img.onload = () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(true);
+      }
+    };
+
+    img.onerror = () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(false);
+      }
+    };
+
+    const sep = snapshotUrl.includes("?") ? "&" : "?";
+    img.src = `${snapshotUrl}${sep}_t=${Date.now()}`;
+  });
+}
+
 export default function CctvMonitoringPage({ user, onLogout }) {
+  const [cameras, setCameras] = useState(() =>
+    INITIAL_CAMERAS.map((c) => ({ ...c, online: false }))
+  );
   const [selectedCamId, setSelectedCamId] = useState(INITIAL_CAMERAS[0].id);
+  const [focusedView, setFocusedView] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkFeeds() {
+      const results = await Promise.all(
+        INITIAL_CAMERAS.map(async (cam) => {
+          if (!cam.streamUrl || !cam.snapshotUrl) {
+            return { ...cam, online: false };
+          }
+          const isReachable = await probeCameraReachable(cam.snapshotUrl);
+          return { ...cam, online: isReachable };
+        })
+      );
+
+      if (active) {
+        setCameras(results);
+      }
+    }
+
+    checkFeeds();
+    const interval = setInterval(checkFeeds, 10000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
+
   const activeCam =
-    INITIAL_CAMERAS.find((c) => c.id === selectedCamId) || INITIAL_CAMERAS[0];
+    cameras.find((c) => c.id === selectedCamId) || cameras[0];
+  const onlineCount = cameras.filter((c) => c.online).length;
+  const activeHasFeed = activeCam.online && Boolean(activeCam.streamUrl);
 
   return (
     <div className="wz-layout">
@@ -28,95 +131,129 @@ export default function CctvMonitoringPage({ user, onLogout }) {
 
           <div className="wz-topbar-actions">
             <span className="wz-clock-pill">
-              <Video size={16} color="#007a68" />
-              <strong>{activeCam.id}</strong>
-              <span>{activeCam.name}</span>
+              <Radio size={15} color="#00a88f" />
+              <strong>
+                {onlineCount}/{cameras.length} Online
+              </strong>
+              <span>•</span>
+              <span>{activeCam.id}</span>
             </span>
           </div>
         </header>
 
-        <section className="wz-card">
-          <h2 className="wz-card-title">Camera Feeds</h2>
-          <p className="wz-card-subtitle">
-            Select a camera slot to inspect stream status or attach your stream URL.
-          </p>
+        {focusedView && (
+          <section className="wz-card cctv-focus-stage">
+            <div className="cctv-stage-bar">
+              <div className="cctv-stage-meta">
+                <span className="cctv-cam-tag">{activeCam.id}</span>
+                <strong>{activeCam.name}</strong>
+                <span className="cctv-cam-loc">({activeCam.location})</span>
+              </div>
+              <button
+                type="button"
+                className="wz-btn wz-btn-ghost wz-btn-sm cctv-icon-btn"
+                onClick={() => setFocusedView(false)}
+              >
+                <Minimize2 size={14} />
+                Exit Focus
+              </button>
+            </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-              gap: "1rem",
-            }}
-          >
-            {INITIAL_CAMERAS.map((cam) => {
+            <div className="cctv-viewport cctv-viewport--focus">
+              {activeHasFeed ? (
+                <iframe
+                  src={activeCam.streamUrl}
+                  title={`Focused - ${activeCam.id} ${activeCam.name}`}
+                  allow="autoplay; fullscreen"
+                  className="cctv-iframe-fill"
+                />
+              ) : (
+                <div className="cctv-offline-box">
+                  <WifiOff size={32} color="#f87171" />
+                  <span>Camera Offline</span>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        <section className="wz-card">
+          <div className="cctv-section-head">
+            <div>
+              <h2 className="wz-card-title">Camera Feeds</h2>
+              <p className="wz-card-subtitle">
+                Select a camera slot to inspect live surveillance or expand view.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="wz-btn wz-btn-primary wz-btn-sm cctv-icon-btn"
+              onClick={() => setFocusedView((prev) => !prev)}
+            >
+              {focusedView ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              {focusedView ? "Grid View" : `Focus ${activeCam.id}`}
+            </button>
+          </div>
+
+          <div className="cctv-grid">
+            {cameras.map((cam) => {
               const isSelected = cam.id === selectedCamId;
+              const hasLiveFeed = cam.online && Boolean(cam.streamUrl);
+
               return (
-                <div
+                <article
                   key={cam.id}
                   onClick={() => setSelectedCamId(cam.id)}
-                  style={{
-                    border: isSelected
-                      ? "2px solid #007a68"
-                      : "1.5px solid #cbd5e1",
-                    borderRadius: 12,
-                    padding: "0.9rem",
-                    background: "#f8faf9",
-                    cursor: "pointer",
-                  }}
+                  className={`cctv-tile ${isSelected ? "is-selected" : ""} ${
+                    cam.online ? "is-online" : "is-offline"
+                  }`}
                 >
-                  <div
-                    style={{
-                      height: 150,
-                      borderRadius: 8,
-                      background: "#0f2421",
-                      color: "#d7f1ec",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "0.4rem",
-                      marginBottom: "0.65rem",
-                    }}
-                  >
-                    {cam.online ? (
-                      <>
-                        <Video size={26} color="#00a88f" />
-                        <span style={{ fontSize: "0.8rem" }}>
-                          Stream Ready ({cam.id})
-                        </span>
-                      </>
+                  <div className="cctv-osd-top">
+                    <span className="cctv-osd-id">
+                      <span
+                        className={`cctv-dot ${
+                          cam.online ? "is-live" : "is-down"
+                        }`}
+                      />
+                      {cam.id}
+                    </span>
+                    <span className="cctv-osd-badge">
+                      {hasLiveFeed ? "LIVE" : "OFFLINE"}
+                    </span>
+                  </div>
+
+                  <div className="cctv-viewport">
+                    {hasLiveFeed ? (
+                      <iframe
+                        src={cam.streamUrl}
+                        title={`${cam.id} - ${cam.name}`}
+                        allow="autoplay; fullscreen"
+                        className="cctv-iframe-fill"
+                      />
                     ) : (
-                      <>
-                        <WifiOff size={26} color="#ef4444" />
-                        <span style={{ fontSize: "0.8rem", color: "#fca5a5" }}>
-                          Camera Offline
-                        </span>
-                      </>
+                      <div className="cctv-offline-box">
+                        <WifiOff size={28} color="#f87171" />
+                        <span>Camera Offline</span>
+                      </div>
                     )}
                   </div>
 
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
+                  <div className="cctv-tile-footer">
                     <div>
-                      <strong>{cam.name}</strong>
-                      <div style={{ fontSize: "0.78rem", color: "#5c6b68" }}>
-                        {cam.location}
-                      </div>
+                      <div className="cctv-cam-name">{cam.name}</div>
+                      <div className="cctv-cam-loc">{cam.location}</div>
                     </div>
                     <span
                       className={`wz-status-inline ${
                         cam.online ? "wz-status-online" : "wz-status-offline"
                       }`}
                     >
+                      <Video size={14} />
                       {cam.online ? "Online" : "Offline"}
                     </span>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>

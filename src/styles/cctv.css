@@ -1,0 +1,196 @@
+/* CCTV Monitoring Grid & Surveillance Tiles */
+.cctv-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.cctv-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Larger cards: 2 columns on wide screens, 1 column on narrow/mobile */
+.cctv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.cctv-tile {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 0.75rem;
+  background: #f8faf9;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.cctv-tile:hover {
+  border-color: var(--teal-bright);
+  box-shadow: 0 6px 18px rgba(0, 90, 78, 0.08);
+}
+
+.cctv-tile.is-selected {
+  border: 2px solid var(--teal-primary);
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(0, 122, 104, 0.12);
+}
+
+.cctv-tile.is-offline {
+  background: #f4f6f5;
+  opacity: 0.88;
+}
+
+/* Top Camera Channel Header */
+.cctv-osd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.cctv-osd-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--teal-deep);
+  letter-spacing: 0.03em;
+}
+
+.cctv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.cctv-dot.is-live {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.cctv-dot.is-down {
+  background: #dc2626;
+}
+
+.cctv-osd-badge {
+  padding: 0.14rem 0.48rem;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.cctv-tile.is-online .cctv-osd-badge {
+  background: var(--teal-mint);
+  color: var(--teal-deep);
+}
+
+/* Video Box: Generous height so camera feed fills cleanly */
+.cctv-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 230px;
+  max-height: 340px;
+  border-radius: 10px;
+  background: #0b1917;
+  overflow: hidden;
+  border: 1px solid #1e3531;
+}
+
+.cctv-viewport--focus {
+  min-height: 360px;
+  max-height: 540px;
+}
+
+/* Scale/fill iframe inside box without side letterbox gaps */
+.cctv-iframe-fill {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #0b1917;
+}
+
+.cctv-offline-box {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  color: #fca5a5;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cctv-tile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+}
+
+.cctv-cam-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.cctv-cam-loc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.cctv-focus-stage {
+  border-color: var(--teal-primary);
+}
+
+.cctv-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.cctv-stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cctv-cam-tag {
+  background: var(--teal-mint);
+  color: var(--teal-deep);
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .cctv-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cctv-viewport {
+    min-height: 200px;
+    max-height: 260px;
+  }
+}
