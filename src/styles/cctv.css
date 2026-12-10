@@ -194,3 +194,43 @@
     max-height: 260px;
   }
 }
+
+.cctv-video-fill {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #0b1917;
+}
+
+.cctv-overlay-controls {
+  position: absolute;
+  right: 0.55rem;
+  bottom: 0.55rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cctv-ctrl-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 25, 23, 0.78);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.cctv-ctrl-btn:hover {
+  background: rgba(0, 122, 104, 0.9);
+}
+
+.cctv-ctrl-btn:active {
+  transform: scale(0.95);
+}

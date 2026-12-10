@@ -1,5 +1,13 @@
-import { useEffect, useState } from "react";
-import { Maximize2, Minimize2, Radio, Video, WifiOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Maximize2,
+  Minimize2,
+  Radio,
+  Video,
+  Volume2,
+  VolumeX,
+  WifiOff,
+} from "lucide-react";
 import "../styles/dashboard.css";
 import "../styles/dashboard-mobile.css";
 import "../styles/cctv.css";
@@ -14,7 +22,7 @@ const INITIAL_CAMERAS = [
     id: "CAM-01",
     name: "Area-A Main Gate",
     location: "Area-A",
-    streamUrl: `${FUNNEL_ORIGIN}/stream.html?src=vigi_cam1&mode=mse,mp4,mjpeg`,
+    streamUrl: `${FUNNEL_ORIGIN}/api/stream.mp4?src=vigi_cam1`,
     snapshotUrl: `${FUNNEL_ORIGIN}/api/frame.jpeg?src=vigi_cam1`,
   },
   {
@@ -78,12 +86,109 @@ function probeCameraReachable(snapshotUrl, timeoutMs = 4000) {
   });
 }
 
+function CameraViewport({
+  cam,
+  isFocused = false,
+  muted,
+  onToggleMute,
+  onRequestFullscreen,
+}) {
+  const boxRef = useRef(null);
+  const videoRef = useRef(null);
+  const hasLiveFeed = cam.online && Boolean(cam.streamUrl);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = muted;
+  }, [muted, hasLiveFeed]);
+
+  const handleFullscreenClick = (e) => {
+    e.stopPropagation();
+    const target = boxRef.current || videoRef.current;
+    if (!target) return;
+
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+      return;
+    }
+    if (target.requestFullscreen) {
+      target.requestFullscreen().catch(() => {});
+    } else if (videoRef.current?.webkitEnterFullscreen) {
+      videoRef.current.webkitEnterFullscreen();
+    }
+    onRequestFullscreen?.();
+  };
+
+  const handleMuteClick = (e) => {
+    e.stopPropagation();
+    const nextMuted = !muted;
+    if (videoRef.current) {
+      videoRef.current.muted = nextMuted;
+      if (!nextMuted) {
+        videoRef.current.play?.().catch(() => {});
+      }
+    }
+    onToggleMute(nextMuted);
+  };
+
+  return (
+    <div
+      ref={boxRef}
+      className={`cctv-viewport ${isFocused ? "cctv-viewport--focus" : ""}`}
+    >
+      {hasLiveFeed ? (
+        <>
+          <video
+            ref={videoRef}
+            src={cam.streamUrl}
+            autoPlay
+            muted={muted}
+            playsInline
+            disablePictureInPicture
+            controlsList="nodownload noplaybackrate noremoteplayback"
+            className="cctv-video-fill"
+          />
+
+          <div className="cctv-overlay-controls">
+            <button
+              type="button"
+              className="cctv-ctrl-btn"
+              onClick={handleMuteClick}
+              title={muted ? "Unmute sound" : "Mute sound"}
+              aria-label={muted ? "Unmute sound" : "Mute sound"}
+            >
+              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+
+            <button
+              type="button"
+              className="cctv-ctrl-btn"
+              onClick={handleFullscreenClick}
+              title="Fullscreen"
+              aria-label="Fullscreen"
+            >
+              <Maximize2 size={15} />
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="cctv-offline-box">
+          <WifiOff size={isFocused ? 32 : 28} color="#f87171" />
+          <span>Camera Offline</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CctvMonitoringPage({ user, onLogout }) {
   const [cameras, setCameras] = useState(() =>
     INITIAL_CAMERAS.map((c) => ({ ...c, online: false }))
   );
   const [selectedCamId, setSelectedCamId] = useState(INITIAL_CAMERAS[0].id);
   const [focusedView, setFocusedView] = useState(false);
+  const [muted, setMuted] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -116,7 +221,6 @@ export default function CctvMonitoringPage({ user, onLogout }) {
   const activeCam =
     cameras.find((c) => c.id === selectedCamId) || cameras[0];
   const onlineCount = cameras.filter((c) => c.online).length;
-  const activeHasFeed = activeCam.online && Boolean(activeCam.streamUrl);
 
   return (
     <div className="wz-layout">
@@ -159,21 +263,12 @@ export default function CctvMonitoringPage({ user, onLogout }) {
               </button>
             </div>
 
-            <div className="cctv-viewport cctv-viewport--focus">
-              {activeHasFeed ? (
-                <iframe
-                  src={activeCam.streamUrl}
-                  title={`Focused - ${activeCam.id} ${activeCam.name}`}
-                  allow="autoplay; fullscreen"
-                  className="cctv-iframe-fill"
-                />
-              ) : (
-                <div className="cctv-offline-box">
-                  <WifiOff size={32} color="#f87171" />
-                  <span>Camera Offline</span>
-                </div>
-              )}
-            </div>
+            <CameraViewport
+              cam={activeCam}
+              isFocused
+              muted={muted}
+              onToggleMute={setMuted}
+            />
           </section>
         )}
 
@@ -223,21 +318,11 @@ export default function CctvMonitoringPage({ user, onLogout }) {
                     </span>
                   </div>
 
-                  <div className="cctv-viewport">
-                    {hasLiveFeed ? (
-                      <iframe
-                        src={cam.streamUrl}
-                        title={`${cam.id} - ${cam.name}`}
-                        allow="autoplay; fullscreen"
-                        className="cctv-iframe-fill"
-                      />
-                    ) : (
-                      <div className="cctv-offline-box">
-                        <WifiOff size={28} color="#f87171" />
-                        <span>Camera Offline</span>
-                      </div>
-                    )}
-                  </div>
+                  <CameraViewport
+                    cam={cam}
+                    muted={muted}
+                    onToggleMute={setMuted}
+                  />
 
                   <div className="cctv-tile-footer">
                     <div>
