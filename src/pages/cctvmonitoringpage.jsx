@@ -29,8 +29,9 @@ const INITIAL_CAMERAS = [
     id: "CAM-02",
     name: "Area-B Feeder Panel",
     location: "Area-B",
-    streamUrl: null,
+    streamUrl: "https://resistant-ambien-loans-drive.trycloudflare.com/cam001/",
     snapshotUrl: null,
+    isMediaMtxEmbed: true,
   },
   {
     id: "CAM-03",
@@ -98,9 +99,10 @@ function CameraViewport({
   const retryTimerRef = useRef(null);
   const [videoReady, setVideoReady] = useState(false);
 
-  const hasConfiguredFeed = Boolean(cam.streamUrl && cam.snapshotUrl);
-  const showLivePlayer = hasConfiguredFeed && cam.online;
-  const showLoading = hasConfiguredFeed && (cam.checking || !videoReady);
+  const isEmbed = Boolean(cam.isMediaMtxEmbed && cam.streamUrl);
+  const hasConfiguredFeed = isEmbed || Boolean(cam.streamUrl && cam.snapshotUrl);
+  const showLivePlayer = hasConfiguredFeed && (isEmbed || cam.online);
+  const showLoading = !isEmbed && hasConfiguredFeed && (cam.checking || !videoReady);
 
   useEffect(() => {
     setVideoReady(false);
@@ -172,21 +174,31 @@ function CameraViewport({
     >
       {showLivePlayer ? (
         <>
-          <video
-            ref={videoRef}
-            src={cam.streamUrl}
-            autoPlay
-            muted={muted}
-            playsInline
-            disablePictureInPicture
-            controlsList="nodownload noplaybackrate noremoteplayback"
-            onLoadedData={() => setVideoReady(true)}
-            onCanPlay={() => setVideoReady(true)}
-            onPlaying={() => setVideoReady(true)}
-            onWaiting={() => setVideoReady(false)}
-            onError={handleVideoError}
-            className="cctv-video-fill"
-          />
+          {isEmbed ? (
+            <iframe
+              src={cam.streamUrl}
+              title={`${cam.id} - ${cam.name}`}
+              allow="autoplay; fullscreen; camera; microphone"
+              className="cctv-video-fill"
+              style={{ border: 0 }}
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              src={cam.streamUrl}
+              autoPlay
+              muted={muted}
+              playsInline
+              disablePictureInPicture
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              onLoadedData={() => setVideoReady(true)}
+              onCanPlay={() => setVideoReady(true)}
+              onPlaying={() => setVideoReady(true)}
+              onWaiting={() => setVideoReady(false)}
+              onError={handleVideoError}
+              className="cctv-video-fill"
+            />
+          )}
 
           {showLoading && (
             <div className="cctv-loading-overlay" aria-live="polite">
@@ -196,15 +208,17 @@ function CameraViewport({
           )}
 
           <div className="cctv-overlay-controls">
-            <button
-              type="button"
-              className="cctv-ctrl-btn"
-              onClick={handleMuteClick}
-              title={muted ? "Unmute sound" : "Mute sound"}
-              aria-label={muted ? "Unmute sound" : "Mute sound"}
-            >
-              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
+            {!isEmbed && (
+              <button
+                type="button"
+                className="cctv-ctrl-btn"
+                onClick={handleMuteClick}
+                title={muted ? "Unmute sound" : "Mute sound"}
+                aria-label={muted ? "Unmute sound" : "Mute sound"}
+              >
+                {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+              </button>
+            )}
 
             <button
               type="button"
@@ -236,8 +250,8 @@ export default function CctvMonitoringPage({ user, onLogout }) {
   const [cameras, setCameras] = useState(() =>
     INITIAL_CAMERAS.map((c) => ({
       ...c,
-      online: false,
-      checking: Boolean(c.streamUrl && c.snapshotUrl),
+      online: Boolean(c.isMediaMtxEmbed && c.streamUrl),
+      checking: Boolean(!c.isMediaMtxEmbed && c.streamUrl && c.snapshotUrl),
     }))
   );
   const [selectedCamId, setSelectedCamId] = useState(INITIAL_CAMERAS[0].id);
@@ -251,6 +265,10 @@ export default function CctvMonitoringPage({ user, onLogout }) {
     async function checkFeeds() {
       const results = await Promise.all(
         INITIAL_CAMERAS.map(async (cam) => {
+          if (cam.isMediaMtxEmbed && cam.streamUrl) {
+            return { ...cam, online: true, checking: false };
+          }
+
           if (!cam.streamUrl || !cam.snapshotUrl) {
             return { ...cam, online: false, checking: false };
           }
