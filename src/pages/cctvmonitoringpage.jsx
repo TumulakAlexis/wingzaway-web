@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Loader2,
   Maximize2,
   Minimize2,
   Radio,
@@ -13,17 +14,16 @@ import "../styles/dashboard-mobile.css";
 import "../styles/cctv.css";
 import Sidebar from "../components/sidebar/sidebar";
 
-const FUNNEL_ORIGIN =
-  import.meta.env.VITE_CCTV_FUNNEL_URL ||
-  "https://mariquitserver.taild06cec.ts.net";
+const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN || "").replace(/\/+$/, "");
+const MAX_CONSECUTIVE_FAILURES = 2;
 
 const INITIAL_CAMERAS = [
   {
     id: "CAM-01",
     name: "Area-A Main Gate",
     location: "Area-A",
-    streamUrl: `${FUNNEL_ORIGIN}/api/stream.mp4?src=vigi_cam1`,
-    snapshotUrl: `${FUNNEL_ORIGIN}/api/frame.jpeg?src=vigi_cam1`,
+    streamUrl: API_ORIGIN ? `${API_ORIGIN}/api/cctv/CAM-01/stream.mp4` : null,
+    snapshotUrl: API_ORIGIN ? `${API_ORIGIN}/api/cctv/CAM-01/snapshot` : null,
   },
   {
     id: "CAM-02",
@@ -48,7 +48,7 @@ const INITIAL_CAMERAS = [
   },
 ];
 
-function probeCameraReachable(snapshotUrl, timeoutMs = 4000) {
+function probeCameraReachable(snapshotUrl, timeoutMs = 8000) {
   return new Promise((resolve) => {
     if (!snapshotUrl) {
       resolve(false);
@@ -95,13 +95,46 @@ function CameraViewport({
 }) {
   const boxRef = useRef(null);
   const videoRef = useRef(null);
-  const hasLiveFeed = cam.online && Boolean(cam.streamUrl);
+  const retryTimerRef = useRef(null);
+  const [videoReady, setVideoReady] = useState(false);
+
+  const hasConfiguredFeed = Boolean(cam.streamUrl && cam.snapshotUrl);
+  const showLivePlayer = hasConfiguredFeed && cam.online;
+  const showLoading = hasConfiguredFeed && (cam.checking || !videoReady);
+
+  useEffect(() => {
+    setVideoReady(false);
+  }, [cam.id, cam.streamUrl, cam.online]);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.muted = muted;
-  }, [muted, hasLiveFeed]);
+  }, [muted, showLivePlayer]);
+
+  const handleVideoError = () => {
+    setVideoReady(false);
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+    }
+    retryTimerRef.current = setTimeout(() => {
+      const video = videoRef.current;
+      if (video && cam.streamUrl) {
+        const sep = cam.streamUrl.includes("?") ? "&" : "?";
+        video.src = `${cam.streamUrl}${sep}_r=${Date.now()}`;
+        video.load();
+        video.play?.().catch(() => {});
+      }
+    }, 1500);
+  };
 
   const handleFullscreenClick = (e) => {
     e.stopPropagation();
@@ -137,7 +170,7 @@ function CameraViewport({
       ref={boxRef}
       className={`cctv-viewport ${isFocused ? "cctv-viewport--focus" : ""}`}
     >
-      {hasLiveFeed ? (
+      {showLivePlayer ? (
         <>
           <video
             ref={videoRef}
@@ -147,8 +180,20 @@ function CameraViewport({
             playsInline
             disablePictureInPicture
             controlsList="nodownload noplaybackrate noremoteplayback"
+            onLoadedData={() => setVideoReady(true)}
+            onCanPlay={() => setVideoReady(true)}
+            onPlaying={() => setVideoReady(true)}
+            onWaiting={() => setVideoReady(false)}
+            onError={handleVideoError}
             className="cctv-video-fill"
           />
+
+          {showLoading && (
+            <div className="cctv-loading-overlay" aria-live="polite">
+              <Loader2 size={isFocused ? 30 : 24} className="cctv-spinner" />
+              <span>Loading live feed...</span>
+            </div>
+          )}
 
           <div className="cctv-overlay-controls">
             <button
@@ -172,6 +217,11 @@ function CameraViewport({
             </button>
           </div>
         </>
+      ) : showLoading ? (
+        <div className="cctv-loading-box" aria-live="polite">
+          <Loader2 size={isFocused ? 30 : 26} className="cctv-spinner" />
+          <span>Connecting to feed...</span>
+        </div>
       ) : (
         <div className="cctv-offline-box">
           <WifiOff size={isFocused ? 32 : 28} color="#f87171" />
@@ -184,11 +234,16 @@ function CameraViewport({
 
 export default function CctvMonitoringPage({ user, onLogout }) {
   const [cameras, setCameras] = useState(() =>
-    INITIAL_CAMERAS.map((c) => ({ ...c, online: false }))
+    INITIAL_CAMERAS.map((c) => ({
+      ...c,
+      online: false,
+      checking: Boolean(c.streamUrl && c.snapshotUrl),
+    }))
   );
   const [selectedCamId, setSelectedCamId] = useState(INITIAL_CAMERAS[0].id);
   const [focusedView, setFocusedView] = useState(false);
   const [muted, setMuted] = useState(true);
+  const failCountsRef = useRef(new Map());
 
   useEffect(() => {
     let active = true;
@@ -197,10 +252,25 @@ export default function CctvMonitoringPage({ user, onLogout }) {
       const results = await Promise.all(
         INITIAL_CAMERAS.map(async (cam) => {
           if (!cam.streamUrl || !cam.snapshotUrl) {
-            return { ...cam, online: false };
+            return { ...cam, online: false, checking: false };
           }
-          const isReachable = await probeCameraReachable(cam.snapshotUrl);
-          return { ...cam, online: isReachable };
+
+          const reachable = await probeCameraReachable(cam.snapshotUrl);
+          const prevFails = failCountsRef.current.get(cam.id) || 0;
+
+          if (reachable) {
+            failCountsRef.current.set(cam.id, 0);
+            return { ...cam, online: true, checking: false };
+          }
+
+          const nextFails = prevFails + 1;
+          failCountsRef.current.set(cam.id, nextFails);
+
+          return {
+            ...cam,
+            online: nextFails < MAX_CONSECUTIVE_FAILURES,
+            checking: false,
+          };
         })
       );
 
@@ -221,6 +291,12 @@ export default function CctvMonitoringPage({ user, onLogout }) {
   const activeCam =
     cameras.find((c) => c.id === selectedCamId) || cameras[0];
   const onlineCount = cameras.filter((c) => c.online).length;
+
+  const getBadgeLabel = (cam) => {
+    if (cam.online) return "LIVE";
+    if (cam.checking && cam.streamUrl && cam.snapshotUrl) return "CONNECTING";
+    return "OFFLINE";
+  };
 
   return (
     <div className="wz-layout">
@@ -294,7 +370,6 @@ export default function CctvMonitoringPage({ user, onLogout }) {
           <div className="cctv-grid">
             {cameras.map((cam) => {
               const isSelected = cam.id === selectedCamId;
-              const hasLiveFeed = cam.online && Boolean(cam.streamUrl);
 
               return (
                 <article
@@ -313,9 +388,7 @@ export default function CctvMonitoringPage({ user, onLogout }) {
                       />
                       {cam.id}
                     </span>
-                    <span className="cctv-osd-badge">
-                      {hasLiveFeed ? "LIVE" : "OFFLINE"}
-                    </span>
+                    <span className="cctv-osd-badge">{getBadgeLabel(cam)}</span>
                   </div>
 
                   <CameraViewport

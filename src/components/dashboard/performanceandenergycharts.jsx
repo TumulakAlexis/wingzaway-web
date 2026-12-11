@@ -25,17 +25,13 @@ function getValidDate(row) {
     const d = new Date(row.recorded_at);
     if (!Number.isNaN(d.getTime())) return d;
   }
-  return new Date();
+  return null;
 }
 
-// Chooses 5, 10, 20, or 30 min buckets early on, then shifts to 60 min (1 hour) for daily view
 function pickBucketMinutes(dates) {
   if (!Array.isArray(dates) || dates.length < 2) return 5;
-
   const times = dates.map((d) => d.getTime());
-  const minMs = Math.min(...times);
-  const maxMs = Math.max(...times);
-  const spanMinutes = (maxMs - minMs) / 60000;
+  const spanMinutes = (Math.max(...times) - Math.min(...times)) / 60000;
 
   if (spanMinutes < 20) return 5;
   if (spanMinutes < 45) return 10;
@@ -44,22 +40,7 @@ function pickBucketMinutes(dates) {
   return 60;
 }
 
-function getBucketKey(dateObj, bucketMinutes) {
-  const year = dateObj.getFullYear();
-  const month = String(dateObj.getMonth() + 1).padStart(2, "0");
-  const day = String(dateObj.getDate()).padStart(2, "0");
-  const hour = String(dateObj.getHours()).padStart(2, "0");
-
-  if (bucketMinutes === 60) {
-    return `${year}-${month}-${day} ${hour}:00`;
-  }
-
-  const bucketMin = Math.floor(dateObj.getMinutes() / bucketMinutes) * bucketMinutes;
-  const minStr = String(bucketMin).padStart(2, "0");
-  return `${year}-${month}-${day} ${hour}:${minStr}`;
-}
-
-function formatBucketLabel(dateObj, bucketMinutes) {
+function floorToBucket(dateObj, bucketMinutes) {
   const d = new Date(dateObj);
   if (bucketMinutes === 60) {
     d.setMinutes(0, 0, 0);
@@ -67,7 +48,23 @@ function formatBucketLabel(dateObj, bucketMinutes) {
     const bucketMin = Math.floor(d.getMinutes() / bucketMinutes) * bucketMinutes;
     d.setMinutes(bucketMin, 0, 0);
   }
-  return d.toLocaleTimeString([], {
+  return d;
+}
+
+function formatBucketKey(bucketDate, bucketMinutes) {
+  const year = bucketDate.getFullYear();
+  const month = String(bucketDate.getMonth() + 1).padStart(2, "0");
+  const day = String(bucketDate.getDate()).padStart(2, "0");
+  const hour = String(bucketDate.getHours()).padStart(2, "0");
+  if (bucketMinutes === 60) {
+    return `${year}-${month}-${day} ${hour}:00`;
+  }
+  const minStr = String(bucketDate.getMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day} ${hour}:${minStr}`;
+}
+
+function formatBucketLabel(bucketDate) {
+  return bucketDate.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -91,7 +88,6 @@ export default function PerformanceAndEnergyCharts({
       year: "numeric",
     });
 
-  // Group telemetry into adaptive buckets (5m -> 10m -> 20m -> 30m -> 1h) and retain data when off
   const { bucketSeries, bucketMinutes } = useMemo(() => {
     const sourceRows =
       Array.isArray(telemetry) && telemetry.length > 0
@@ -104,21 +100,25 @@ export default function PerformanceAndEnergyCharts({
             recorded_at: u.last_recorded_at || u.updated_at,
           }));
 
-    if (sourceRows.length === 0) {
+    const parsedRows = sourceRows
+      .map((row) => ({ row, date: getValidDate(row) }))
+      .filter((item) => item.date !== null)
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+    if (parsedRows.length === 0) {
       return { bucketSeries: [], bucketMinutes: 5 };
     }
 
-    const parsedRows = sourceRows.map((row) => ({
-      row,
-      date: getValidDate(row),
-    }));
-
-    const selectedBucketMinutes = pickBucketMinutes(parsedRows.map((p) => p.date));
+    const selectedBucketMinutes = pickBucketMinutes(
+      parsedRows.map((p) => p.date)
+    );
     const bucketHours = selectedBucketMinutes / 60;
     const buckets = new Map();
 
     for (const { row, date: validDate } of parsedRows) {
-      const bucketKey = getBucketKey(validDate, selectedBucketMinutes);
+      const floored = floorToBucket(validDate, selectedBucketMinutes);
+      const bucketKey = formatBucketKey(floored, selectedBucketMinutes);
+
       const voltage = toNum(row.voltage);
       const current = toNum(row.current_amps);
       const explicitPower = toNum(row.power_watts);
@@ -132,7 +132,7 @@ export default function PerformanceAndEnergyCharts({
       if (!buckets.has(bucketKey)) {
         buckets.set(bucketKey, {
           sortKey: bucketKey,
-          label: formatBucketLabel(validDate, selectedBucketMinutes),
+          label: formatBucketLabel(floored),
           voltageSum: 0,
           voltageCount: 0,
           currentSum: 0,
@@ -162,13 +162,17 @@ export default function PerformanceAndEnergyCharts({
       }
     }
 
-    const sorted = Array.from(buckets.values())
+    const mapped = Array.from(buckets.values())
       .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
       .map((b) => {
         const avgVoltage =
-          b.voltageCount > 0 ? Number((b.voltageSum / b.voltageCount).toFixed(1)) : 0;
+          b.voltageCount > 0
+            ? Number((b.voltageSum / b.voltageCount).toFixed(1))
+            : 0;
         const avgCurrent =
-          b.currentCount > 0 ? Number((b.currentSum / b.currentCount).toFixed(3)) : 0;
+          b.currentCount > 0
+            ? Number((b.currentSum / b.currentCount).toFixed(3))
+            : 0;
         const avgPower =
           b.powerCount > 0 ? Number((b.powerSum / b.powerCount).toFixed(2)) : 0;
         const bucketKwh = Number(((avgPower * bucketHours) / 1000).toFixed(4));
@@ -184,7 +188,7 @@ export default function PerformanceAndEnergyCharts({
         };
       });
 
-    return { bucketSeries: sorted, bucketMinutes: selectedBucketMinutes };
+    return { bucketSeries: mapped, bucketMinutes: selectedBucketMinutes };
   }, [telemetry, units]);
 
   const dailySummary = useMemo(() => {
@@ -215,7 +219,8 @@ export default function PerformanceAndEnergyCharts({
 
     return {
       peakPower: Number(peakPower.toFixed(2)),
-      avgVoltage: voltageSlots > 0 ? Number((voltageSum / voltageSlots).toFixed(1)) : 0,
+      avgVoltage:
+        voltageSlots > 0 ? Number((voltageSum / voltageSlots).toFixed(1)) : 0,
       maxCurrent: Number(maxCurrent.toFixed(3)),
       totalDailyKwh: Number(totalDailyKwh.toFixed(4)),
     };
@@ -225,8 +230,10 @@ export default function PerformanceAndEnergyCharts({
   const resolutionLabel = formatResolutionText(bucketMinutes);
 
   return (
-    <section className="wz-charts-grid" aria-label="Daily performance and energy reports">
-      {/* Left Card: Daily Performance Report */}
+    <section
+      className="wz-charts-grid"
+      aria-label="Daily performance and energy reports"
+    >
       <div className="wz-card">
         <div
           style={{
@@ -238,23 +245,28 @@ export default function PerformanceAndEnergyCharts({
           }}
         >
           <div>
-            <h2 className="wz-card-title">Daily Performance Report ({resolutionLabel})</h2>
+            <h2 className="wz-card-title">
+              Daily Performance Report ({resolutionLabel})
+            </h2>
             <p className="wz-card-subtitle">
-              {todayLabel} • Peak: <strong>{dailySummary.peakPower} W</strong> • Avg Voltage:{" "}
-              <strong>{dailySummary.avgVoltage} V</strong> • Max Current:{" "}
-              <strong>{dailySummary.maxCurrent} A</strong>
+              {todayLabel} • Peak: <strong>{dailySummary.peakPower} W</strong> •
+              Avg Voltage: <strong>{dailySummary.avgVoltage} V</strong> • Max
+              Current: <strong>{dailySummary.maxCurrent} A</strong>
             </p>
           </div>
         </div>
 
         {isEmpty ? (
           <div className="wz-chart-empty">
-            No telemetry recorded yet today. Readings remain visible even when units turn off.
+            No telemetry recorded yet today. Readings remain visible even when
+            units turn off.
           </div>
         ) : (
           <div className="wz-perf-split">
             <div>
-              <div className="wz-mini-chart-label">Avg Power (W) & Voltage (V)</div>
+              <div className="wz-mini-chart-label">
+                Avg Power (W) & Voltage (V)
+              </div>
               <div className="wz-main-chart-box" style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={bucketSeries}>
@@ -318,12 +330,13 @@ export default function PerformanceAndEnergyCharts({
         )}
       </div>
 
-      {/* Right Card: Daily Energy Consumption */}
       <div className="wz-card">
-        <h2 className="wz-card-title">Daily Energy Consumption ({resolutionLabel})</h2>
+        <h2 className="wz-card-title">
+          Daily Energy Consumption ({resolutionLabel})
+        </h2>
         <p className="wz-card-subtitle">
-          Accumulated Today: <strong>{dailySummary.totalDailyKwh} kWh</strong> (retained when
-          turned off)
+          Accumulated Today: <strong>{dailySummary.totalDailyKwh} kWh</strong>{" "}
+          (retained when turned off)
         </p>
 
         {isEmpty ? (
@@ -334,7 +347,11 @@ export default function PerformanceAndEnergyCharts({
           <div className="wz-bar-chart-box" style={{ height: 220 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={bucketSeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#e5e7eb"
+                  vertical={false}
+                />
                 <XAxis dataKey="slot" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} width={44} />
                 <Tooltip />

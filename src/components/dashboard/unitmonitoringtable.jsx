@@ -1,14 +1,10 @@
 import { CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 
-function toFiniteOrNull(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
-}
-
 function formatMetric(value, decimals = 2) {
-  const num = toFiniteOrNull(value);
-  return num === null ? "—" : num.toFixed(decimals);
+  if (value === null || value === undefined || value === "") return "—";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "—";
+  return num.toFixed(decimals);
 }
 
 export default function UnitMonitoringTable({
@@ -18,8 +14,6 @@ export default function UnitMonitoringTable({
   statusFilter,
   onSearchChange,
   onStatusFilterChange,
-  onEditUnit,
-  onDeleteUnit,
 }) {
   return (
     <section className="wz-card" aria-label="Unit Monitoring">
@@ -64,7 +58,6 @@ export default function UnitMonitoringTable({
                 <th>Voltage (V)</th>
                 <th>Current (A)</th>
                 <th>Power (W)</th>
-                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -73,15 +66,15 @@ export default function UnitMonitoringTable({
                 const isOffline = st === "offline";
                 const isOnline = st === "online";
 
-                const voltage = toFiniteOrNull(unit.voltage);
-                const current = toFiniteOrNull(unit.current_amps);
-                const explicitPower = toFiniteOrNull(unit.power_watts);
-                const power =
-                  explicitPower !== null
-                    ? explicitPower
-                    : voltage !== null && current !== null
-                    ? Number((voltage * current).toFixed(2))
-                    : null;
+                const voltage = isOffline ? 0 : unit.voltage;
+                const current = isOffline ? 0 : unit.current_amps;
+                const power = isOffline
+                  ? 0
+                  : unit.power_watts ??
+                    (Number.isFinite(Number(voltage)) &&
+                    Number.isFinite(Number(current))
+                      ? Number(voltage) * Number(current)
+                      : null);
 
                 return (
                   <tr key={unit.id} className={isOffline ? "wz-row-alert" : ""}>
@@ -110,24 +103,6 @@ export default function UnitMonitoringTable({
                     <td>{formatMetric(voltage, 2)}</td>
                     <td>{formatMetric(current, 3)}</td>
                     <td>{formatMetric(power, 2)}</td>
-                    <td>
-                      <div className="wz-actions-cell">
-                        <button
-                          type="button"
-                          className="wz-btn wz-btn-ghost wz-btn-sm"
-                          onClick={() => onEditUnit(unit)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="wz-btn wz-btn-danger wz-btn-sm"
-                          onClick={() => onDeleteUnit(unit.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
                   </tr>
                 );
               })}

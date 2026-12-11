@@ -234,3 +234,38 @@
 .cctv-ctrl-btn:active {
   transform: scale(0.95);
 }
+@keyframes cctvSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cctv-spinner {
+  animation: cctvSpin 0.9s linear infinite;
+  color: #2dd4bf;
+}
+
+.cctv-loading-box,
+.cctv-loading-overlay {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: #d7f1ec;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.cctv-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(11, 25, 23, 0.72);
+  backdrop-filter: blur(2px);
+}

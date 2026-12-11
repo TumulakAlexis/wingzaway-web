@@ -7,7 +7,12 @@ const NAV_ITEMS = [
   { to: "/cctv", label: "CCTV Monitoring", Icon: Video, end: false },
 ];
 
-export default function Sidebar({ hasAlert, user, onLogout }) {
+export default function Sidebar({
+  hasAlert,
+  user,
+  onLogout,
+  onOpenSettings,
+}) {
   const initials = (user?.name || user?.email || "WZ")
     .slice(0, 2)
     .toUpperCase();
@@ -60,9 +65,9 @@ export default function Sidebar({ hasAlert, user, onLogout }) {
         <button
           type="button"
           className="wz-nav-btn"
-          title="Settings"
-          aria-label="Settings"
-          onClick={() => {}}
+          title="Alert Email Settings"
+          aria-label="Alert Email Settings"
+          onClick={() => onOpenSettings && onOpenSettings()}
         >
           <Settings size={20} strokeWidth={2} />
         </button>
