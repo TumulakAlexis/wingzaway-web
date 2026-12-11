@@ -12,10 +12,18 @@ import "../styles/dashboard.css";
 import "../styles/dashboard-mobile.css";
 import "../styles/cctv.css";
 import Sidebar from "../components/sidebar/sidebar";
+import Hls from "hls.js"; // HLS: for MediaMTX cameras only
 
 const FUNNEL_ORIGIN =
   import.meta.env.VITE_CCTV_FUNNEL_URL ||
   "https://mariquitserver.taild06cec.ts.net";
+
+// HLS: MediaMTX origin (no trailing slash in .env)
+const HLS_ORIGIN = import.meta.env.VITE_CCTV_HLS_URL || "";
+
+// HLS: which cameras use MediaMTX
+const HLS_CAMERA_IDS = ["CAM-02"];
+const isHlsCam = (cam) => HLS_CAMERA_IDS.includes(cam.id);
 
 const INITIAL_CAMERAS = [
   {
@@ -29,8 +37,8 @@ const INITIAL_CAMERAS = [
     id: "CAM-02",
     name: "Area-B Feeder Panel",
     location: "Area-B",
-    streamUrl: null,
-    snapshotUrl: null,
+    // HLS: playlist, not the HTML player page
+    streamUrl: HLS_ORIGIN ? `${HLS_ORIGIN}/cam001/index.m3u8` : null,
   },
   {
     id: "CAM-03",
@@ -48,6 +56,7 @@ const INITIAL_CAMERAS = [
   },
 ];
 
+// ORIGINAL (go2rtc): unchanged
 function probeCameraReachable(snapshotUrl, timeoutMs = 4000) {
   return new Promise((resolve) => {
     if (!snapshotUrl) {
@@ -86,6 +95,21 @@ function probeCameraReachable(snapshotUrl, timeoutMs = 4000) {
   });
 }
 
+// HLS: online check for MediaMTX (fetches the playlist)
+async function probeHlsReachable(url, timeoutMs = 8000) {
+  if (!url) return false;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function CameraViewport({
   cam,
   isFocused = false,
@@ -96,6 +120,7 @@ function CameraViewport({
   const boxRef = useRef(null);
   const videoRef = useRef(null);
   const hasLiveFeed = cam.online && Boolean(cam.streamUrl);
+  const isHls = isHlsCam(cam); // HLS
 
   useEffect(() => {
     const video = videoRef.current;
@@ -103,17 +128,33 @@ function CameraViewport({
     video.muted = muted;
   }, [muted, hasLiveFeed]);
 
+  // HLS: runs only for MediaMTX cameras, skipped for go2rtc
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !hasLiveFeed || !isHls) return;
+
+    let hls;
+    if (Hls.isSupported()) {
+      hls = new Hls({ lowLatencyMode: true });
+      hls.loadSource(cam.streamUrl);
+      hls.attachMedia(video);
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = cam.streamUrl; // Safari / iPhone
+    }
+    return () => hls?.destroy();
+  }, [cam.streamUrl, hasLiveFeed, isHls]);
+
   const handleFullscreenClick = (e) => {
     e.stopPropagation();
     const target = boxRef.current || videoRef.current;
     if (!target) return;
 
     if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
       return;
     }
     if (target.requestFullscreen) {
-      target.requestFullscreen().catch(() => {});
+      target.requestFullscreen().catch(() => { });
     } else if (videoRef.current?.webkitEnterFullscreen) {
       videoRef.current.webkitEnterFullscreen();
     }
@@ -126,7 +167,7 @@ function CameraViewport({
     if (videoRef.current) {
       videoRef.current.muted = nextMuted;
       if (!nextMuted) {
-        videoRef.current.play?.().catch(() => {});
+        videoRef.current.play?.().catch(() => { });
       }
     }
     onToggleMute(nextMuted);
@@ -141,7 +182,7 @@ function CameraViewport({
         <>
           <video
             ref={videoRef}
-            src={cam.streamUrl}
+            src={isHls ? undefined : cam.streamUrl} // HLS cams: hls.js attaches
             autoPlay
             muted={muted}
             playsInline
@@ -196,7 +237,19 @@ export default function CctvMonitoringPage({ user, onLogout }) {
     async function checkFeeds() {
       const results = await Promise.all(
         INITIAL_CAMERAS.map(async (cam) => {
-          if (!cam.streamUrl || !cam.snapshotUrl) {
+          if (!cam.streamUrl) {
+            return { ...cam, online: false };
+          }
+
+          // HLS (MediaMTX) camera
+          if (isHlsCam(cam)) {
+            if (!HLS_ORIGIN) return { ...cam, online: false };
+            const isReachableHls = await probeHlsReachable(cam.streamUrl);
+            return { ...cam, online: isReachableHls };
+          }
+
+          // go2rtc camera (original behaviour)
+          if (!cam.snapshotUrl) {
             return { ...cam, online: false };
           }
           const isReachable = await probeCameraReachable(cam.snapshotUrl);
@@ -300,16 +353,14 @@ export default function CctvMonitoringPage({ user, onLogout }) {
                 <article
                   key={cam.id}
                   onClick={() => setSelectedCamId(cam.id)}
-                  className={`cctv-tile ${isSelected ? "is-selected" : ""} ${
-                    cam.online ? "is-online" : "is-offline"
-                  }`}
+                  className={`cctv-tile ${isSelected ? "is-selected" : ""} ${cam.online ? "is-online" : "is-offline"
+                    }`}
                 >
                   <div className="cctv-osd-top">
                     <span className="cctv-osd-id">
                       <span
-                        className={`cctv-dot ${
-                          cam.online ? "is-live" : "is-down"
-                        }`}
+                        className={`cctv-dot ${cam.online ? "is-live" : "is-down"
+                          }`}
                       />
                       {cam.id}
                     </span>
@@ -330,9 +381,8 @@ export default function CctvMonitoringPage({ user, onLogout }) {
                       <div className="cctv-cam-loc">{cam.location}</div>
                     </div>
                     <span
-                      className={`wz-status-inline ${
-                        cam.online ? "wz-status-online" : "wz-status-offline"
-                      }`}
+                      className={`wz-status-inline ${cam.online ? "wz-status-online" : "wz-status-offline"
+                        }`}
                     >
                       <Video size={14} />
                       {cam.online ? "Online" : "Offline"}
