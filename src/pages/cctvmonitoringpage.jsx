@@ -14,9 +14,7 @@ import "../styles/cctv.css";
 import Sidebar from "../components/sidebar/sidebar";
 import Hls from "hls.js"; // HLS: for MediaMTX cameras only
 
-const FUNNEL_ORIGIN =
-  import.meta.env.VITE_CCTV_FUNNEL_URL ||
-  "https://mariquitserver.taild06cec.ts.net";
+const FUNNEL_ORIGIN = import.meta.env.VITE_CCTV_FUNNEL_URL || "";
 
 // HLS: MediaMTX origin (no trailing slash in .env)
 const HLS_ORIGIN = import.meta.env.VITE_CCTV_HLS_URL || "";
