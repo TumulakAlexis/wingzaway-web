@@ -8,6 +8,7 @@ import PerformanceAndEnergyCharts from "../components/dashboard/performanceanden
 import UnitMonitoringTable from "../components/dashboard/unitmonitoringtable";
 import UnitModal from "../components/dashboard/unitmodal";
 import AlertSettingsModal from "../components/dashboard/alertsettingsmodal";
+import LoadingScreen from "../components/common/loadingscreen";
 
 const API_ORIGIN = import.meta.env.VITE_API_ORIGIN || "";
 const UNITS_API = `${API_ORIGIN}/api/units`;
@@ -276,6 +277,11 @@ export default function DashboardPage({ user, onLogout }) {
 
   return (
     <div className="wz-layout">
+      <LoadingScreen
+        isLoading={loading}
+        message="Powering up Wingzaway..."
+      />
+
       <Sidebar
         activeNav={activeNav}
         onSelectNav={setActiveNav}
