@@ -82,6 +82,7 @@ function probeCameraReachable(snapshotUrl, timeoutMs = 8000) {
 function CameraViewport({
   cam,
   isFocused = false,
+  isActive = true,
   muted,
   onToggleMute,
   onRequestFullscreen,
@@ -96,10 +97,6 @@ function CameraViewport({
   const showLoading = hasConfiguredFeed && (cam.checking || !videoReady);
 
   useEffect(() => {
-    setVideoReady(false);
-  }, [cam.id, cam.streamUrl, cam.online]);
-
-  useEffect(() => {
     return () => {
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
@@ -112,6 +109,13 @@ function CameraViewport({
     if (!video) return;
     video.muted = muted;
   }, [muted, showLivePlayer]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !showLivePlayer || !isActive) return;
+    video.muted = muted;
+    video.play?.().catch(() => {});
+  }, [isActive, showLivePlayer, muted]);
 
   const handleVideoError = () => {
     setVideoReady(false);
@@ -173,10 +177,16 @@ function CameraViewport({
             playsInline
             disablePictureInPicture
             controlsList="nodownload noplaybackrate noremoteplayback"
+            onLoadedMetadata={() => setVideoReady(true)}
             onLoadedData={() => setVideoReady(true)}
             onCanPlay={() => setVideoReady(true)}
             onPlaying={() => setVideoReady(true)}
-            onWaiting={() => setVideoReady(false)}
+            onWaiting={() => {
+              const el = videoRef.current;
+              if (!el || el.readyState < 2) {
+                setVideoReady(false);
+              }
+            }}
             onError={handleVideoError}
             className="cctv-video-fill"
           />
@@ -225,7 +235,11 @@ function CameraViewport({
   );
 }
 
-export default function CctvMonitoringPage({ user, onLogout }) {
+export default function CctvMonitoringPage({
+  user,
+  onLogout,
+  isActive = true,
+}) {
   const [cameras, setCameras] = useState(() =>
     INITIAL_CAMERAS.map((c) => ({
       ...c,
@@ -335,6 +349,7 @@ export default function CctvMonitoringPage({ user, onLogout }) {
             <CameraViewport
               cam={activeCam}
               isFocused
+              isActive={isActive}
               muted={muted}
               onToggleMute={setMuted}
             />
@@ -386,6 +401,7 @@ export default function CctvMonitoringPage({ user, onLogout }) {
 
                   <CameraViewport
                     cam={cam}
+                    isActive={isActive}
                     muted={muted}
                     onToggleMute={setMuted}
                   />

@@ -1,9 +1,36 @@
 import { useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import LoginPage from "./pages/loginpage.jsx";
 import DashboardPage from "./pages/dashboardpage.jsx";
 import ReportsPage from "./pages/reportspage.jsx";
 import CctvMonitoringPage from "./pages/cctvmonitoringpage.jsx";
+
+function AuthenticatedShell({ user, onLogout }) {
+  const { pathname } = useLocation();
+  const isCctvRoute = pathname === "/cctv";
+
+  return (
+    <>
+      <div style={{ display: isCctvRoute ? "block" : "none" }}>
+        <CctvMonitoringPage user={user} onLogout={onLogout} />
+      </div>
+
+      {!isCctvRoute && (
+        <Routes>
+          <Route
+            path="/"
+            element={<DashboardPage user={user} onLogout={onLogout} />}
+          />
+          <Route
+            path="/reports"
+            element={<ReportsPage user={user} onLogout={onLogout} />}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      )}
+    </>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState({ name: "Wingzaway Operator" });
@@ -14,21 +41,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={<DashboardPage user={user} onLogout={() => setUser(null)} />}
-        />
-        <Route
-          path="/reports"
-          element={<ReportsPage user={user} onLogout={() => setUser(null)} />}
-        />
-        <Route
-          path="/cctv"
-          element={<CctvMonitoringPage user={user} onLogout={() => setUser(null)} />}
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <AuthenticatedShell user={user} onLogout={() => setUser(null)} />
     </BrowserRouter>
   );
 }
